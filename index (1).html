@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030b12">
+<link rel="manifest" href="manifest.json">
+<title>Jarwis</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;margin:0}
+body{background:#030b12 radial-gradient(circle at 50% 30%,#0a2b3a,#030b12 70%);min-height:100vh;color:#d8f6ff;font:14px system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px);max-width:520px;margin:auto}
+h1,h2{color:#4fe3ff;letter-spacing:.3em;text-align:center;font-size:14px}h2{font-size:11px;text-align:left;margin-bottom:4px}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.two{grid-template-columns:1fr 1fr}
+.p{border:1px solid #1d5f73;border-radius:10px;background:#07202ccc;padding:8px;box-shadow:0 0 10px #4fe3ff33;min-width:0;overflow-wrap:anywhere}
+.big{font-size:19px;font-variant-numeric:tabular-nums}
+canvas{display:block;width:100%;max-width:340px;margin:auto;cursor:pointer}
+#card{text-align:center;font-size:18px;min-height:54px}#card a{color:#4fe3ff}#s{text-align:center;color:#79a9b8;margin:4px}
+form{display:flex;gap:8px}input,button{font:inherit;color:inherit;background:#07202c;border:1px solid #1d5f73;border-radius:20px;padding:10px 14px}input{flex:1;min-width:0}
+</style>
+<body>
+<h1>JARWIS</h1>
+<div class="g"><div class="p"><h2>TIME</h2><div class="big" id="time"></div><div id="date"></div></div>
+<div class="p"><h2>POWER</h2><div class="big" id="bat">--</div><div id="chg"></div></div>
+<div class="p"><h2>WEATHER</h2><div class="big" id="temp">--</div><div id="wx">say “weather”</div></div></div>
+<canvas id="c" width="600" height="600" role="button" aria-label="Tap to talk"></canvas>
+<div id="s">Tap the core and speak</div>
+<div class="p" id="card" aria-live="polite">Say “help” for commands</div>
+<div class="g two"><div class="p"><h2>TIMERS</h2><div id="timers">None</div></div><div class="p"><h2>NOTES</h2><div id="notes">None</div></div></div>
+<form id="f"><input id="q" placeholder="Or type a command"><button>Run</button></form>
+<script>
+const $=i=>document.getElementById(i),g=$('c').getContext('2d');
+let mode='idle',rec,notes=[],timers=[],audio;
+try{notes=JSON.parse(localStorage.jn||'[]')}catch(e){}
+function draw(t){
+ const k={idle:1,listen:3,speak:2}[mode];g.clearRect(0,0,600,600);g.save();g.translate(300,300);
+ const r0=110+Math.sin(t/(mode=='idle'?800:100))*(mode=='idle'?5:16),gl=g.createRadialGradient(0,0,5,0,0,r0);
+ gl.addColorStop(0,'#fff');gl.addColorStop(.35,'#4fe3ffcc');gl.addColorStop(1,'#4fe3ff00');g.fillStyle=gl;g.beginPath();g.arc(0,0,r0,0,7);g.fill();
+ [135,170,205,240].forEach((r,i)=>{g.save();g.rotate(t/3500*k*(i%2?-1:1)*(1+i*.3));g.strokeStyle=['#4fe3ff','#4fe3ffaa','#ffbe50aa','#4fe3ff66'][i];g.lineWidth=i%2?3:9;
+  for(let j=0;j<3+i;j++){const a=j*6.283/(3+i);g.beginPath();g.arc(0,0,r,a,a+4/(3+i));g.stroke()}g.restore()});
+ g.fillStyle='#4fe3ff99';for(let i=0;i<72;i++){g.rotate(6.283/72);const h=mode=='idle'?6:8+Math.abs(Math.sin(t/120+i*1.7))*30;g.fillRect(-2,292-h,4,h)}
+ g.restore();requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+function show(text,say=text,link){
+ $('card').textContent=text;
+ if(link){const a=document.createElement('a');a.href=link;a.target='_blank';a.textContent=' Tap to open';$('card').append(a)}
+ if(!window.speechSynthesis){mode='idle';return}
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(say);u.onend=u.onerror=()=>mode='idle';mode='speak';speechSynthesis.speak(u)}
+function beep(){if(!audio)return;const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start();o.stop(audio.currentTime+1)}
+function paint(){
+ $('notes').textContent=notes.map((n,i)=>i+1+'. '+n).join('\n')||'None';$('notes').style.whiteSpace='pre-wrap';
+ $('timers').textContent=timers.map(x=>{const s=Math.max(0,Math.ceil((x-Date.now())/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}).join('  ')||'None'}
+const save=()=>{try{localStorage.jn=JSON.stringify(notes)}catch(e){}paint()};
+function tick(){const d=new Date();$('time').textContent=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});$('date').textContent=d.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'});
+ const done=timers.filter(x=>x<=Date.now()).length;if(done){timers=timers.filter(x=>x>Date.now());beep();show('Timer finished.')}paint()}
+setInterval(tick,1000);tick();
+navigator.getBattery?.().then(b=>{const u=()=>{$('bat').textContent=Math.round(b.level*100)+'%';$('chg').textContent=b.charging?'charging':'on battery'};b.onlevelchange=b.onchargingchange=u;u()});
+function weather(){
+ if(!navigator.geolocation)return show('Location is not available.');
+ show('Checking the weather.');
+ navigator.geolocation.getCurrentPosition(async p=>{try{
+  const r=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude.toFixed(2)}&longitude=${p.coords.longitude.toFixed(2)}&current=temperature_2m,relative_humidity_2m`)).json(),c=r.current;
+  $('temp').textContent=Math.round(c.temperature_2m)+'°C';$('wx').textContent=c.relative_humidity_2m+'% humidity';
+  show(`It is ${Math.round(c.temperature_2m)} degrees with ${c.relative_humidity_2m} percent humidity.`)}catch(e){show('I could not get the weather.')}},()=>show('Please allow location for weather.'))}
+const sites={youtube:'https://youtube.com',whatsapp:'https://wa.me/',gmail:'https://mail.google.com',maps:'https://maps.google.com',drive:'https://drive.google.com',google:'https://google.com',calendar:'https://calendar.google.com'};
+const words={one:1,two:2,three:3,four:4,five:5,ten:10,fifteen:15,twenty:20,thirty:30};
+function run(raw){
+ const t=raw.toLowerCase().trim().replace(/^(hey |ok )?(jarwis|jarvis)[, ]*/,'').replace(/[?.!]+$/,'');let m;
+ if(m=t.match(/timer.*?(\d+|one|two|three|four|five|ten|fifteen|twenty|thirty)\s*(second|minute|hour)/)){
+  const n=words[m[1]]||+m[1];timers.push(Date.now()+n*{second:1,minute:60,hour:3600}[m[2]]*1000);paint();return show(`Timer set for ${n} ${m[2]}${n>1?'s':''}.`)}
+ if(m=t.match(/^(?:take a )?note[:, ]+(.+)/)){notes.push(m[1]);save();return show('Noted.')}
+ if(/(clear|delete).*notes/.test(t)){if(!/^confirm/.test(t))return show('Say “confirm delete notes” to erase them.');notes=[];save();return show('Notes cleared.')}
+ if(/read.*notes/.test(t))return show(notes.join('. ')||'You have no notes.');
+ if(m=t.match(/^(?:open|launch) (\w+)/))return sites[m[1]]?show('Ready: '+m[1]+'.',undefined,sites[m[1]]):show('I cannot open '+m[1]+'.');
+ if(m=t.match(/^search (?:for )?(.+)/))return show('Search ready.',undefined,'https://google.com/search?q='+encodeURIComponent(m[1]));
+ const x=t.replace(/^(calculate|what is|what's)\s*/,'').replace(/percent of|% of/g,'/100*').replace(/times|multiplied by|(?<=\d)\s*x\s*(?=\d)|×/g,'*').replace(/divided by|÷/g,'/').replace(/plus/g,'+').replace(/minus/g,'-').replace(/,/g,'');
+ if(/^[\d\s.+\-*/()]+$/.test(x)&&/\d\s*[+\-*/]/.test(x)){try{const v=Function('return '+x)();return show(isFinite(v)?String(+v.toFixed(4)):'That cannot be calculated.')}catch(e){}}
+ if(/weather/.test(t))return weather();
+ if(/time/.test(t))return show('It is '+$('time').textContent);
+ if(/date|today/.test(t))return show(new Date().toDateString());
+ if(/battery/.test(t))return show('Battery is '+$('bat').textContent);
+ if(/help/.test(t))return show('Try: set timer 5 minutes · note call supplier · read notes · 450 times 12 · weather · open youtube · search fabric prices','Here are some commands you can try.');
+ if(/hello|hi\b/.test(t))return show('Hello. How can I help?');
+ show('I do not know that command yet. Say “help”.')}
+const wake=()=>{try{audio||=new AudioContext();audio.resume()}catch(e){}};
+$('c').onclick=()=>{
+ wake();const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR)return show('Voice input needs Chrome. You can type instead.');
+ if(mode=='listen')return rec.stop();
+ window.speechSynthesis?.cancel();rec=new SR();rec.lang='en-IN';
+ rec.onresult=e=>run(e.results[0][0].transcript);
+ rec.onerror=e=>show(e.error=='not-allowed'?'Please allow the microphone.':'I did not catch that.');
+ rec.onend=()=>{if(mode=='listen')mode='idle';$('s').textContent='Tap the core and speak'};
+ mode='listen';$('s').textContent='Listening…';rec.start()};
+$('f').onsubmit=e=>{e.preventDefault();wake();if($('q').value)run($('q').value);$('q').value=''};
+</script>
